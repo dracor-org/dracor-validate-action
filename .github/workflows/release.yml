@@ -3,7 +3,9 @@ name: Release
 # See RELEASING.md for the full release procedure.
 #
 # What this workflow does, in order:
-#   1. Validate the version input is bare semver (no `v` prefix).
+#   1. Determine the version: either the explicit `version` input
+#      (bare semver, no `v` prefix) or the latest stable release tag
+#      incremented by the `bump` input (minor by default).
 #   2. Build and push a multi-arch Docker image to
 #      dracor/validate-action, tagged {version}, {major}.{minor}, and
 #      {major}.
@@ -24,9 +26,16 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      bump:
+        description: "Version part to increment (ignored if version is set)"
+        type: choice
+        options: [minor, patch, major]
+        default: minor
       version:
-        description: "Bare semver to release, e.g. 3.0.0 (no `v` prefix)"
-        required: true
+        description:
+          "Explicit version, e.g. 3.0.0 or 3.0.0-rc.1 (no `v` prefix); leave
+          empty to bump the latest release"
+        required: false
         type: string
 
 permissions:
@@ -34,15 +43,46 @@ permissions:
 
 jobs:
   release:
-    name: Publish ${{ inputs.version }}
+    name: Publish ${{ inputs.version || inputs.bump }}
     runs-on: ubuntu-latest
 
     steps:
-      - name: Validate version input
+      - name: Check out main
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v6.0.1
+        with:
+          ref: main
+          # Full history so we can push tags back.
+          fetch-depth: 0
+          # Use a token that can push tags (default token is fine when
+          # branch protection doesn't restrict tag creation).
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Determine version
         id: version
         env:
           VERSION: ${{ inputs.version }}
+          BUMP: ${{ inputs.bump }}
         run: |
+          if [ -z "$VERSION" ]; then
+            # Only exact stable tags count: this skips the floating
+            # {major} and {major}.{minor} tags, the legacy v-prefixed
+            # tags and prereleases.
+            LATEST=$(git tag -l \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+              | sort -V | tail -1)
+            if [ -z "$LATEST" ]; then
+              echo "No stable release tag found; set the version input explicitly." >&2
+              exit 1
+            fi
+            IFS=. read -r MAJOR MINOR PATCH <<< "$LATEST"
+            case "$BUMP" in
+              major) VERSION="$((MAJOR + 1)).0.0" ;;
+              minor) VERSION="${MAJOR}.$((MINOR + 1)).0" ;;
+              patch) VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))" ;;
+              *) echo "Invalid bump '$BUMP'." >&2; exit 1 ;;
+            esac
+            echo "Bumping $BUMP version of $LATEST to $VERSION"
+          fi
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
             echo "Version '$VERSION' is not bare semver (expected e.g. 3.0.0 or 3.0.0-rc.1, no 'v' prefix)." >&2
             exit 1
@@ -60,16 +100,6 @@ jobs:
             echo "major_tag=${MAJOR}"
             echo "is_prerelease=$IS_PRERELEASE"
           } >> "$GITHUB_OUTPUT"
-
-      - name: Check out main
-        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v6.0.1
-        with:
-          ref: main
-          # Full history so we can push tags back.
-          fetch-depth: 0
-          # Use a token that can push tags (default token is fine when
-          # branch protection doesn't restrict tag creation).
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0

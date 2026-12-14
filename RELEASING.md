@@ -1,8 +1,9 @@
 # Releasing
 
 Releases are driven by the [Release](.github/workflows/release.yml) workflow,
-triggered manually with a bare semver string (`3.0.0`, `3.0.0-rc.1`; **no `v`
-prefix**).
+triggered manually. By default it bumps the minor version of the latest stable
+release; alternatively it takes an explicit bare semver string (`3.0.0`,
+`3.0.0-rc.1`; **no `v` prefix**).
 
 ## Pinning contract
 
@@ -22,7 +23,14 @@ commits are referenced only by tags — they never land on `main`.
 
 1. Land the changes on `main` and confirm CI is green.
 2. On GitHub, go to **Actions → Release → Run workflow**.
-3. Enter the `version` input (bare semver, no `v` prefix).
+3. Choose the version:
+   - Pick the `bump` input (`minor` by default, or `patch` or `major`) and leave
+     `version` empty. The workflow takes the latest stable release tag (exact
+     `X.Y.Z` tags only, ignoring the floating `{major}`/`{major}.{minor}` tags,
+     legacy `v`-prefixed tags and prereleases) and increments it, e.g. `3.1.1` →
+     `3.2.0`.
+   - Or enter an explicit `version` (bare semver, no `v` prefix), which
+     overrides `bump`. This is needed for prereleases.
 4. The workflow will:
    - Build and push a multi-arch image tagged `{version}`, `{major}.{minor}`,
      `{major}`.
@@ -40,6 +48,10 @@ commits are referenced only by tags — they never land on `main`.
    ```
 
 ## Prereleases
+
+Prereleases always need an explicit `version`. Once a prerelease such as
+`3.2.0-rc.1` is out, running the workflow with the default `minor` bump (from
+`3.1.x`) releases the stable `3.2.0`.
 
 If the `version` input contains a `-` (e.g. `3.0.0-rc.1`), the workflow treats
 it as a prerelease:
@@ -62,6 +74,11 @@ operation for moving a tag, so `git push --force` on those refs is expected. The
 flag on it is only there to make re-runs of the workflow idempotent.
 
 ## Re-running a release
+
+To re-run a release, always enter the exact `version` explicitly. With an empty
+`version` the bump is computed from the tags, so once the `{version}` tag has
+been pushed a re-run would release the next version instead. (A run that failed
+before the "Tag and push" step can safely be re-run as is.)
 
 Re-running the workflow with the same `version` input rebuilds and re-pushes
 everything on top of the current `main`. The tags move to a new release commit;
