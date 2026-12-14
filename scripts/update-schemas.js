@@ -80,9 +80,15 @@ function assertXmlRoot(body, expectedRoot) {
 }
 
 async function updateDracor(current) {
+  // Unauthenticated API requests from shared runner IPs are often rate
+  // limited (HTTP 403), so use the workflow token when available.
+  const headers = { Accept: 'application/vnd.github+json' };
+  if (process.env.GITHUB_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  }
   const rel = await fetchOk(
     'https://api.github.com/repos/dracor-org/dracor-schema/releases/latest',
-    { headers: { Accept: 'application/vnd.github+json' } }
+    { headers }
   ).then((r) => r.json());
 
   const version = rel.tag_name?.replace(/^v/, '');
