@@ -33,6 +33,11 @@ jobs:
 
       - name: Run update script
         id: update
+        # An explicit "shell: bash" adds pipefail, so a failing script fails
+        # the step instead of being masked by tee.
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/update-schemas.js | tee /tmp/summary.txt
 
       - name: Detect changes
