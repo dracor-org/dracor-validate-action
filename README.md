@@ -25,7 +25,7 @@ The schema to validate. Supported values are:
 ### `version`
 
 The schema version to validate against. The defaults are `"4.12.0"` for TEI-All
-and `"1.6.0"` for the DraCor schema.
+and `"1.7.0"` for the DraCor schema.
 
 ### `warn-only`
 
