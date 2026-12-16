@@ -159,6 +159,27 @@ jobs:
 `unique-ids: tei/*.xml` scopes the root-`xml:id` uniqueness check to the whole
 corpus even on pull requests where `files` only lists the changed files.
 
+### Validating `corpus.xml`
+
+The `corpus.xml` file describing a DraCor corpus is not validated unless it is
+listed in `files`. Since it has a `teiHeader` root element, which TEI-All does
+not accept as a document root, validate it against the DraCor schema:
+
+```yaml
+- name: Validate corpus.xml and plays against current DraCor schema
+  uses: dracor-org/dracor-validate-action@3
+  with:
+    files: |
+      corpus.xml
+      tei/*.xml
+    schema: dracor
+```
+
+A `corpus.xml` with the older `teiCorpus` or `dracorCorpus` root element still
+validates, but is reported with a deprecation warning. Files without a `TEI`
+root element are ignored by the `unique-ids` check, so adding `corpus.xml` to
+`files` does not affect it.
+
 ## Validating locally
 
 With Docker installed this action can also be run locally to validate one or
